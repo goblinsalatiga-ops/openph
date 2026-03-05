@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KGL pH Dashboard - Clean Version</title>
+    <link href="https://cdn.jsdelivr.net" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com"></script>
+    <style>
+        body { background-color: #f1f3f6; font-family: 'Segoe UI', sans-serif; }
+        .header-bg { background: #2c3e50; color: white; padding: 25px 0; border-radius: 0 0 20px 20px; margin-bottom: 30px; }
+        .card { border: none; border-radius: 20px; box-shadow: 0 10px 20px rgba(0,0,0,0.05); transition: 0.3s; }
+        .val-ph { font-size: 5rem; font-weight: 800; color: #2d3436; line-height: 1; margin: 20px 0; }
+        .status-badge { padding: 10px 25px; border-radius: 30px; font-weight: bold; font-size: 1.1rem; }
+        .pump-card { padding: 25px; text-align: center; }
+        .pump-on { background-color: #ff7675 !important; color: white !important; }
+        .pump-off { background-color: #ffffff; color: #636e72; }
+        .online-dot { height: 12px; width: 12px; background-color: #00b894; border-radius: 50%; display: inline-block; margin-right: 8px; }
+    </style>
+</head>
+<body>
+
+<div class="header-bg text-center">
+    <div class="container">
+        <h2 class="fw-bold">Monitoring pH Meter KGL</h2>
+        <div id="conn-status" class="text-light opacity-75 small">
+            <span class="online-dot" id="dot" style="background-color: #d63031;"></span>
+            <span id="conn-text">Menghubungkan...</span>
+        </div>
+    </div>
+</div>
+
+<div class="container">
+    <div class="row g-4 justify-content-center">
+        
+        <!-- CARD pH UTAMA -->
+        <div class="col-lg-8">
+            <div class="card p-5 text-center">
+                <h5 class="text-uppercase text-muted fw-bold">Nilai pH Saat Ini</h5>
+                <div id="ph-val" class="val-ph">--</div>
+                <div>
+                    <span id="ph-label" class="status-badge bg-secondary text-white">WAITING DATA</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- CARD POMPA ASAM -->
+        <div class="col-md-6 col-lg-4">
+            <div id="card-asam" class="card pump-card pump-off h-100">
+                <h6 class="fw-bold text-uppercase mb-4">Pompa Asam</h6>
+                <div id="asam-val" class="h1 fw-bold">OFF</div>
+                <p class="small mt-3 opacity-75">Status Relay 1 (Down)</p>
+            </div>
+        </div>
+
+        <!-- CARD POMPA BASA -->
+        <div class="col-md-6 col-lg-4">
+            <div id="card-basa" class="card pump-card pump-off h-100">
+                <h6 class="fw-bold text-uppercase mb-4">Pompa Basa</h6>
+                <div id="basa-val" class="h1 fw-bold">OFF</div>
+                <p class="small mt-3 opacity-75">Status Relay 2 (Up)</p>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    const broker = "cbbfff1b.ala.eu-central-1.emqxsl.com";
+    const port = 8084;
+    const user = "c1128aa7";
+    const pass = "UuSgLII49*iIQ!UK";
+    const clientId = "web_clean_" + Math.random().toString(16).substr(2, 4);
+
+    const client = new Paho.MQTT.Client(broker, port, clientId);
+
+    client.onMessageArrived = (message) => {
+        const topic = message.destinationName;
+        const payload = message.payloadString;
+
+        if (topic === "phmeterkgl/ph") {
+            document.getElementById("ph-val").innerText = payload;
+            updatePhIndicator(parseFloat(payload));
+        } 
+        else if (topic === "phmeterkgl/relay_asam") {
+            updatePumpUI("asam-val", "card-asam", payload);
+        } 
+        else if (topic === "phmeterkgl/relay_basa") {
+            updatePumpUI("basa-val", "card-basa", payload);
+        }
+    };
+
+    function updatePhIndicator(ph) {
+        const label = document.getElementById("ph-label");
+        if (ph < 6.5) {
+            label.innerText = "ASAM (PEMULIHAN AKTIF)"; label.className = "status-badge bg-danger text-white";
+        } else if (ph > 8.0) {
+            label.innerText = "BASA (NETRALISASI AKTIF)"; label.className = "status-badge bg-warning text-dark";
+        } else {
+            label.innerText = "IDEAL / NORMAL"; label.className = "status-badge bg-success text-white";
+        }
+    }
+
+    function updatePumpUI(valId, cardId, status) {
+        document.getElementById(valId).innerText = status;
+        document.getElementById(cardId).className = (status === "ON") ? "card pump-card pump-on h-100" : "card pump-card pump-off h-100";
+    }
+
+    function connect() {
+        client.connect({
+            userName: user, password: pass, useSSL: true,
+            onSuccess: () => {
+                document.getElementById("dot").style.backgroundColor = "#00b894";
+                document.getElementById("conn-text").innerText = "Cloud Connected";
+                client.subscribe("phmeterkgl/#");
+            },
+            onFailure: (err) => {
+                setTimeout(connect, 5000);
+            }
+        });
+    }
+
+    client.onConnectionLost = () => {
+        document.getElementById("dot").style.backgroundColor = "#d63031";
+        document.getElementById("conn-text").innerText = "Terputus!";
+        connect();
+    };
+
+    connect();
+</script>
+
+</body>
+</html>
